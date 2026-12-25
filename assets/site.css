@@ -54,8 +54,8 @@ sup.dag { display: inline-block; line-height: 0; font-size: 0.85em; transform: s
 }
 .links a:hover { background: var(--btn-c, var(--ink)); border-color: var(--btn-c, var(--ink)); color: #fff; }
 .links svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* not available yet (class "soon" on the nav): grayed out, not clickable */
-.links.soon a { color: #a8a8a8; border-color: #dcdcdc; background: #fafafa; pointer-events: none; cursor: default; }
+/* not available yet (class "soon" on a link): grayed out, not clickable */
+.links a.soon { color: #a8a8a8; border-color: #dcdcdc; background: #fafafa; pointer-events: none; cursor: default; }
 pre.bib {
   margin: 0; padding: 18px 20px; overflow-x: auto; background: var(--soft); border-radius: 8px;
   font: 0.82rem/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: #2a2a2a;
