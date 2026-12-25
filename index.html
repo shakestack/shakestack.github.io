@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShakeStack: Deep Generative Focus Stacking In The Wild</title>
+
+  <!-- =============================== SITE CONFIG ===============================
+  examples          scene numbers from the realworld eval set (handheld_example_<n>);
+                    browse them all in catalog.html. Either a number, or
+                    {"n": 3, "label": "Guitar", "focus": [x, y]} where focus is the
+                    initial zoom point as a fraction of width / height.
+  baselines         order of the baseline picker. Any of: zerene_DMap, zerene_PMax,
+                    helicon_A, helicon_B, helicon_C, focusdeep, genrefocus
+  default_baseline  baseline shown first
+  autoflip          start the input stack playing on load (Play/Pause button); autoflip_ms per frame
+  input_zoom,       magnification of the zoom panels (relative to the image as
+  result_zoom       displayed on the page)
+  font              one of the fonts in the picker (see assets/site.js)
+  font_picker       show the design controls in the corner (font, colors, gallery heading);
+                    true to bring them back, false to hide them
+  colors            palette color of the author names, the TL;DR box and the link buttons:
+                    ink, orange, blue, sky, green, yellow, pink, purple, gray
+                    (try them live in the corner controls; the URL keeps the choice)
+  gallery_heading   show the "Gallery" heading (false: the example row follows the title
+                    block directly; the contents still list Gallery)
+
+  After changing "examples" or "baselines", export the images and reload:
+      .venv/bin/python misc/website/build_site.py
+============================================================================= -->
+  <script type="application/json" id="site-config">
+{
+  "examples": [
+    {"n": 3,  "label": "Guitar",        "focus": [0.58, 0.81]},
+    {"n": 8,  "label": "Kitchen Table", "focus": [0.50, 0.50]},
+    {"n": 13, "label": "Chess Set",     "focus": [0.52, 0.47]},
+    {"n": 10, "label": "Spices",        "focus": [0.32, 0.09]},
+    {"n": 27, "label": "Lathe",         "focus": [0.40, 0.11]},
+    {"n": 4,  "label": "Toast",         "focus": [0.27, 0.61]},
+    {"n": 24, "label": "Leaf",          "focus": [0.84, 0.41]},
+    {"n": 9,  "label": "Produce",       "focus": [0.11, 0.56]},
+    {"n": 31, "label": "Ropes",         "focus": [0.50, 0.50]},
+    {"n": 51, "label": "Muffins",       "focus": [0.50, 0.50]},
+    {"n": 39, "label": "Plant",         "focus": [0.50, 0.50]}
+  ],
+  "baselines": ["zerene_DMap", "zerene_PMax", "helicon_A", "helicon_B", "helicon_C", "focusdeep", "genrefocus"],
+  "default_baseline": "zerene_PMax",
+  "autoflip": true,
+  "autoflip_ms": 650,
+  "input_zoom": 3,
+  "result_zoom": 4,
+  "font": "Instrument Sans",
+  "font_picker": false,
+  "colors": {"authors": "orange", "tldr": "orange", "buttons": "ink"},
+  "gallery_heading": true
+}
+</script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="assets/palette.css">
+  <link rel="stylesheet" href="assets/site.css">
+  <link rel="stylesheet" href="assets/method.css">
+</head>
+
+<body>
+  <div class="wrap">
+
+    <header>
+      <h1>ShakeStack</h1>
+      <p class="subtitle">Deep Generative Focus Stacking In The Wild</p>
+
+      <!-- authors: one <span> each; <sup> = affiliation number(s), * = equal contribution, &Dagger; = equal advising -->
+      <p class="authors">
+        <span><a href="https://adarshramiyer.github.io/">Adarsh Iyer</a><sup></sup></span>
+        <span><a href="https://ishaanchandratreya.github.io/">Ishaan Preetam Chandratreya</a><sup></sup></span>
+        <span><a href="https://davidcharatan.com/">David Charatan</a><sup class="dag">&Dagger;</sup></span>
+        <span><a href="https://www.vincentsitzmann.com/">Vincent Sitzmann</a><sup class="dag">&Dagger;</sup></span>
+      </p>
+      <!-- one shared affiliation, so no superscripts; with several, number them as <span><sup>1</sup>MIT</span> -->
+      <p class="affils">
+        <span class="affil">Massachusetts Institute of Technology</span>
+        <!-- <span class="corr">Correspondence: <a href="https://adarshramiyer.github.io/">adarshramiyer.github.io</a></span> -->
+      </p>
+      <p class="equal"><sup class="dag">&Dagger;</sup>Equal advising</p>
+      <!-- <p class="venue">Venue 2027</p> -->
+
+      <!-- "soon": the buttons are grayed out and not clickable; remove it once the links are live -->
+      <nav class="links soon" aria-label="Paper links">
+        <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
+            <path d="M14 3v6h6" />
+          </svg>Paper</a>
+        <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 4h14v16H5z" />
+            <path d="M9 9h6M9 13h6M9 17h3" />
+          </svg>arXiv</a>
+        <a href="#"><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" />
+          </svg>Code (coming soon)</a>
+      </nav>
+    </header>
+
+    <!-- teaser video: made by misc/figure_generation_website/make_teaser.py (web copy re-encoded into assets/teaser) -->
+    <figure class="teaser">
+      <video src="assets/teaser/teaser.mp4" poster="assets/teaser/poster.jpg" controls autoplay loop muted playsinline
+        preload="auto" aria-label="ShakeStack teaser video"></video>
+    </figure>
+    <script>
+      // a server without byte ranges (e.g. python -m http.server) leaves the video unseekable: then fetch it whole and
+      // play it from memory, keeping the position (GitHub Pages serves ranges, so this does not run there)
+      (() => {
+        const v = document.querySelector(".teaser video");
+        v.addEventListener("loadedmetadata", () => {
+          if (v.seekable.length && v.seekable.end(0) > 0) return;
+          fetch(v.currentSrc).then(r => r.blob()).then(b => {
+            const t = v.currentTime;
+            v.src = URL.createObjectURL(b);
+            v.addEventListener("loadedmetadata", () => { v.currentTime = t; v.play().catch(() => {}); }, { once: true });
+          });
+        }, { once: true });
+      })();
+    </script>
+
+    <section id="tldr" class="tldr-box">
+      <h2 data-toc="">TL;DR</h2>
+      <p class="tldr">ShakeStack creates high-resolution, all-in-focus images from handheld stacks of defocused images.
+        Different from previous approaches, its ability to handle naturally occurring camera and scene motion
+        significantly expands the range of scenarios where focus stacking can be done in the wild.</p>
+    </section>
+
+    <section id="abstract">
+      <h2>Abstract</h2>
+      <p>Focus stacking fuses a series of photos focused at different distances into a single all-in-focus image.
+        Existing methods require the camera and scene to be perfectly still during the capture process, which limits
+        them to tripod-mounted shots of static subjects.
+        We present ShakeStack, a method whose robustness to small motions enables focus stacking from handheld photos.
+        ShakeStack is a diffusion model trained on a carefully designed synthetic data pipeline that converts videos
+        into realistic misaligned focal stacks.
+        A cascaded architecture allows ShakeStack to process high-resolution photos from modern full-frame cameras.
+        On real handheld focal stacks, ShakeStack significantly outperforms learned baselines and commercial focus
+        stacking software, both quantitatively and as judged by human preference.</p>
+    </section>
+
+    <section id="gallery" class="wide">
+      <h2>Focus Stacking Gallery</h2>
+      <p class="missing" id="missing" hidden></p>
+
+      <!-- example chooser: a scrolling row that sticks to the top of the window while in this section -->
+      <div class="bar-sentinel" id="barSentinel"></div>
+      <div class="example-bar" id="exampleBar">
+        <span class="bar-label">Example</span>
+        <button class="bar-scroll prev" id="barPrev" type="button" aria-label="Scroll examples left">&lsaquo;</button>
+        <div class="examples" id="thumbs"></div>
+        <button class="bar-scroll next" id="barNext" type="button" aria-label="Scroll examples right">&rsaquo;</button>
+      </div>
+
+      <div class="viz-block input">
+        <h3>Input focal stack</h3>
+        <p>Photographers cannot always capture all regions of a scene in focus. They instead capture
+          focal stacks—series of images focused at different depths—then combine these in post (focus stacking). When a
+          handheld camera shakes or objects in the scene move, the stack can feature misalignment between frames, as
+          shown in
+          these examples. Mouse over to zoom.</p>
+        <!-- 3D focal stack | input frame (as wide as a result image) | zoom; stack and zoom share a height -->
+        <div class="bracket-layout">
+          <figure class="planes" id="planes"></figure>
+          <div class="frame" id="bracketFrame"><img id="bracketImg" alt="Input frame"></div>
+          <div class="zoom-side">
+            <div class="zoom-panel square" id="bracketZoom"></div>
+          </div>
+          <div class="controls">
+            <button class="btn icon" id="bracketPrev" aria-label="Previous frame">&lsaquo;</button>
+            <div class="dots" id="dots"></div>
+            <button class="btn icon" id="bracketNext" aria-label="Next frame">&rsaquo;</button>
+            <span class="counter" id="counter"></span>
+            <span class="spacer"></span>
+            <button class="btn" id="bracketPlay"></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="viz-block">
+        <h3>Sharp images from misaligned focal stacks</h3>
+        <p>For the first time, ShakeStack natively resolves complex misalignment in focal stacks to
+          produce high-quality, high-resolution sharp pictures. We show that its outputs do not suffer from the
+          artifacts of existing methods. Mouse over to zoom and compare.</p>
+        <!-- one grid, filled row by row (headers, images, zooms), so the two columns stay aligned -->
+        <div class="compare">
+          <div class="col-head"><span class="method ours-tag">ShakeStack (ours)</span></div>
+          <div class="col-head"><span class="col-label" id="baselineLabel">Baseline</span>
+            <div class="picker" id="baselinePicker" aria-labelledby="baselineLabel"></div>
+          </div>
+          <div class="frame result ours" id="oursFrame"><img id="oursImg" alt="Our result"></div>
+          <div class="frame result" id="baselineFrame"><img id="baselineImg" alt="Baseline result"></div>
+          <div class="zoom-panel square result ours" id="oursZoom"></div>
+          <div class="zoom-panel square result" id="baselineZoom"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="data" class="wide">
+      <h2 data-toc="Synthetic Data">Creating Realistic Synthetic Data</h2>
+      <p>
+        Training a focus stacking model requires data.
+        Since focus stacking data does not exist at scale, we instead design a synthetic data pipeline that converts
+        videos into pairs of focal stacks and sharp ground truths.
+        This pipeline is designed to faithfully emulate the physical image formation process, such that models trained
+        on the resulting data generalize to real focal stacks.
+        It is illustrated below.
+      </p>
+      <!-- <p class="note">Our pipeline turns videos into realistic, misaligned focal stacks with sharp ground truths. Step through it below.</p> -->
+      <div class="dg" id="dataFig"></div>
+      <p>
+        Specifically, we sample nearby frames from 4K video and then shuffle them to obtain a misaligned, sharp stack.
+        To arrive at the blurry stack, we then estimate the depth, simulate realistic defocus blur, and apply realistic
+        imperfections to each frame.
+        The blur simulation is done on a linear HDR map since true defocus blur occurs on cameras' sensors before
+        tonemapping.
+        It uses point-spread functions (PSFs) ray-traced from real lenses, and convolution artifacts at edges are
+        corrected by the BokehMe neural renderer.
+        Adding natural imperfections yields a misaligned focal stack paired with a corresponding sharp image for each of
+        its frames.
+      </p>
+
+      <!-- collapsed by default -->
+      <details class="fold text" id="sharp-video">
+        <summary>
+          <h3>Isn't this data unrealistic if the video frame is already sharp without focus stacking?</h3><span
+            class="fold-hint"></span>
+        </summary>
+        <div class="fold-body single">
+          <p>
+            A potential objection to this synthetic data pipeline is that the video frames we treat as ground truth may
+            not be sharp; or, if they are sharp, then they are unrealistic since focus stacking was not required to
+            obtain them.
+          </p>
+          <ol>
+            <li>Examining the video frames en masse reveals that in the vast majority of cases, it is valid to assume
+              that the video frames are sharp.</li>
+            <li>The ultimate measure of a synthetic data pipeline is in how well a model trained on it can generalize to
+              real world stacks. Although the depth ranges of these frames do not require focus stacking to capture
+              sharply, our results show that simulating blur on this smaller depth range and training a model on such
+              data <i>does</i> yield generalization to real focus stacks where the depth range is larger, and where
+              focus stacking is required. This suggests that the exact depth statistics of the synthetic data scenes are
+              not so important for generalization.</li>
+          </ol>
+        </div>
+      </details>
+    </section>
+
+    <section id="model" class="wide">
+      <h2 data-toc="Generative Model">Generating High-Resolution All-in-Focus Pictures</h2>
+      <p>
+        ShakeStack is a focus-stacking generative model that directly outputs all-in-focus images, conditioned on a
+        focal stack.
+        The model's design follows from the need to handle <i>photographic</i> resolutions, which are many times larger
+        than resolutions commonly used in image generation—more than 50 megapixels on high-end cameras.
+        It is therefore formulated as a cascaded latent diffusion model, as illustrated below.
+        <!-- ShakeStack is therefore formulated as a cascaded diffusion model that operates in two stages: low-resolution,
+        whole-image focus stacking followed by high-resolution, per-tile focus stacking that is conditioned on the first
+        stage's output.
+        The low-resolution stage allows the model to align the input images globally, while the high-resolution stage
+        allows ShakeStack to scale the result to arbitrarily large resolutions via tiling—all while keeping the token
+        count in any forward pass fixed.
+        Both of these diffusion processes are conducted in the Wan 2.2 latent space, which contributes further token
+        savings by allowing for an effective patch size of 32 x 32 and temporally compressing the input focal stack as
+        if it were a video clip.
+        The cascaded latent diffusion process is illustrated below. -->
+      </p>
+      <div id="cascadeFig"></div>
+      <p>
+        ShakeStack's low-resolution branch produce a sharp image at low resolutions, assisting with global alignment.
+        The high-resolution branch upscales tiles of this low-resolution image, with reference to corresponding tiles of
+        the high-resolution focal stack.
+        These tiles are overlapped and blended together to yield the final image.
+        The blending and both of the diffusion processes are carried out in latent space, which saves additional image
+        tokens on top of the cascaded formulation.
+        Both models are LoRA finetunes of the Wan 2.2 5B video generative model and are trained with a simple
+        velocity-prediction objective under linear flow matching
+      </p>
+    </section>
+
+    <section id="results" class="wide">
+      <h2 data-toc="Results">Results &amp; Analysis</h2>
+
+      <p>
+        We aim to measure how well ShakeStack performs on real-world focus stacking in the wild.
+        To this end, we capture 65 real-world, misaligned focal stacks covering a variety of scenes and lighting
+        conditions.
+        Since it is impossible to capture ground-truth sharp images in the wild, we capture <i>aligned</i> focal stacks
+        alongside each of these misaligned stacks, using a tripod; feeding these aligned stacks through conventional
+        focus stacking software yields <i>pseudo-ground truths</i> (pseudo-GTs).
+        Using the misaligned stacks and pseudo-GTs, we compare performance to the following methods, which to the best
+        of our knowledge represent the state of the art.
+      <ol>
+        <li><i>Zerene Stacker</i>, a commercial focus stacking software with two methods: PMax and DMap,</li>
+        <li><i>Helicon Focus</i>, a commercial focus stacking software with three methods: A, B, and C,</li>
+        <li><i>FocusDeep</i>, a learned focus stacking method trained on 94 aligned focal stacks, and</li>
+        <li><i>Generative Refocusing</i>, a single-image deblurring method; when benchmarking against this method, we
+          choose its best performance deblurring from any image in the focal stack.</li>
+      </ol>
+
+      <div class="table-pair">
+        <div>
+          <h3>Quantitative results</h3>
+          <!-- src/figures/results_table/results_table.tex -->
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th rowspan="2">Method</th>
+                  <th colspan="2">PSNR &uarr;</th>
+                  <th colspan="2">SSIM &uarr;</th>
+                  <th colspan="2">LPIPS &darr;</th>
+                </tr>
+                <tr>
+                  <th>Median</th>
+                  <th>Best %</th>
+                  <th>Median</th>
+                  <th>Best %</th>
+                  <th>Median</th>
+                  <th>Best %</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="ours">
+                  <td><span class="mname" style="--m: var(--m-ours)">ShakeStack (ours)</span></td>
+                  <td><b>25.4</b></td>
+                  <td><b>89.2</b></td>
+                  <td><b>0.796</b></td>
+                  <td><b>92.3</b></td>
+                  <td><b>0.388</b></td>
+                  <td><b>70.8</b></td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-zerene-DMap)">Zerene DMap</span></td>
+                  <td>21.6</td>
+                  <td>1.5</td>
+                  <td>0.682</td>
+                  <td>0.0</td>
+                  <td>0.472</td>
+                  <td>0.0</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-zerene-PMax)">Zerene PMax</span></td>
+                  <td>20.3</td>
+                  <td>0.0</td>
+                  <td>0.565</td>
+                  <td>0.0</td>
+                  <td>0.507</td>
+                  <td>0.0</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-helicon-A)">Helicon A</span></td>
+                  <td>21.4</td>
+                  <td>1.5</td>
+                  <td>0.724</td>
+                  <td>6.2</td>
+                  <td>0.454</td>
+                  <td>1.5</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-helicon-B)">Helicon B</span></td>
+                  <td>21.7</td>
+                  <td>0.0</td>
+                  <td>0.708</td>
+                  <td>0.0</td>
+                  <td>0.467</td>
+                  <td>10.8</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-helicon-C)">Helicon C</span></td>
+                  <td>20.8</td>
+                  <td>1.5</td>
+                  <td>0.644</td>
+                  <td>0.0</td>
+                  <td>0.494</td>
+                  <td>0.0</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-focusdeep)">FocusDeep</span></td>
+                  <td>21.7</td>
+                  <td>0.0</td>
+                  <td>0.708</td>
+                  <td>1.5</td>
+                  <td>0.440</td>
+                  <td>10.8</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-genrefocus)">Gen. Refocus.</span></td>
+                  <td>23.2</td>
+                  <td>6.2</td>
+                  <td>0.699</td>
+                  <td>0.0</td>
+                  <td>0.479</td>
+                  <td>6.2</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="caption">Quantitative results on real misaligned focal stacks. For PSNR, SSIM, and LPIPS, we report
+            the median and the <i>Best %</i> (the fraction of examples on which each method achieves the best score).
+            ShakeStack outperforms all baselines.</p>
+        </div>
+        <div>
+          <h3>Human preference</h3>
+          <!-- src/figures/human_preference_table/human_preference_table.tex -->
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th rowspan="2">Baseline</th>
+                  <th colspan="3">Quality</th>
+                  <th colspan="3">Faithfulness</th>
+                </tr>
+                <tr>
+                  <th>Ours</th>
+                  <th>Baseline</th>
+                  <th><i>N</i></th>
+                  <th>Ours</th>
+                  <th>Baseline</th>
+                  <th><i>N</i></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-zerene-DMap)">Zerene DMap</span></td>
+                  <td><b>98.1%</b></td>
+                  <td>1.9%</td>
+                  <td>158</td>
+                  <td><b>94.7%</b></td>
+                  <td>5.3%</td>
+                  <td>189</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-zerene-PMax)">Zerene PMax</span></td>
+                  <td><b>94.2%</b></td>
+                  <td>5.8%</td>
+                  <td>172</td>
+                  <td><b>94.5%</b></td>
+                  <td>5.5%</td>
+                  <td>181</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-helicon-A)">Helicon A</span></td>
+                  <td><b>97.4%</b></td>
+                  <td>2.6%</td>
+                  <td>153</td>
+                  <td><b>92.5%</b></td>
+                  <td>7.5%</td>
+                  <td>186</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-helicon-B)">Helicon B</span></td>
+                  <td><b>92.6%</b></td>
+                  <td>7.4%</td>
+                  <td>163</td>
+                  <td><b>92.9%</b></td>
+                  <td>7.1%</td>
+                  <td>182</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-helicon-C)">Helicon C</span></td>
+                  <td><b>95.7%</b></td>
+                  <td>4.3%</td>
+                  <td>164</td>
+                  <td><b>94.0%</b></td>
+                  <td>6.0%</td>
+                  <td>184</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-focusdeep)">FocusDeep</span></td>
+                  <td><b>97.1%</b></td>
+                  <td>2.9%</td>
+                  <td>171</td>
+                  <td><b>95.3%</b></td>
+                  <td>4.7%</td>
+                  <td>190</td>
+                </tr>
+                <tr>
+                  <td><span class="mname" style="--m: var(--m-genrefocus)">Gen. Refocus.</span></td>
+                  <td><b>91.9%</b></td>
+                  <td>8.1%</td>
+                  <td>161</td>
+                  <td><b>94.0%</b></td>
+                  <td>6.0%</td>
+                  <td>183</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="caption">Human preference study. We ask participants to judge either quality (overall sharpness and
+            realism, without reference to the pseudo-GT) or faithfulness (how closely each output matches the
+            pseudo-GT). The results across both evaluation criteria indicate a strong human preference for ShakeStack's
+            results.</p>
+        </div>
+      </div>
+
+      <p>
+        Focus stacking results are not always aligned pixel-wise to the pseudo-GTs.
+        We take care to fairly evaluate under this constraint, as described at the end of this section.
+        We also treat human preference as a more robust measure of performance; to collect human preference data, we
+        conduct an informal user study in which we show testers side-by-side
+        comparisons of
+        all-in-focus images produced by our method and a random baseline.
+        Testers are randomly assigned to judge either <i>quality</i> (overall sharpness and realism, without reference
+        to the pseudo-GT) or <i>faithfulness</i> (how well each output matches the pseudo-GT).
+      </p>
+
+      <p>
+        Our results show that quantitatively, ShakeStack outperforms all baselines on PSNR, SSIM, and LPIPS. In addition
+        to the statistics for each of these metrics, which are noisy due to variance in the difficult of each focal
+        stack, we report the <i>Best %</i>, <i>i.e.</i>, the fraction of examples on which each method achieved the best
+        statistic.
+        The human preference study additionally indicates that humans strongly prefer ShakeStack's results against those
+        of the baselines.
+      </p>
+
+      <h3>Robustness to misalignment</h3>
+      <!-- <p class="note">PSNR, SSIM and LPIPS on real handheld stacks at 6000&times;3375 against non-rigid misalignment,
+        with a logarithmic fit and its 95% bootstrap band per method. Gen. Refocus. is omitted: it uses a single image,
+        so stack misalignment does not affect it. Hover over a panel to read every method's fitted value at that
+        misalignment; hover over a legend entry to pick out a method.</p> -->
+      <figure class="mis-plot" id="misPlot"></figure>
+
+      <p>
+        Our real-world evaluation set contains examples with varying levels of misalignment; ShakeStack increasingly
+        outperforms the baselines as misalignment increases.
+        For each of the 65 focal stacks we capture, we plot quantitative focus-stacking performance against an estimate
+        of the non-rigid misalignment, <i>i.e.</i>, the residual parallax or scene motion after global alignment.
+        We obtain this estimate by downsampling the focal stacks to 512 x 288, computing optical flow, fitting a
+        homography to the point pairs, taking the residual error after applying the homography, and scaling the
+        resulting scalar back to pixel units.
+        We use non-rigid misalignment because existing methods rely on global rigid or affine pre-alignment and
+        therefore have no mechanism to correct such misalignment.
+      </p>
+
+      <!-- collapsed by default; the paper's flow-warping figure, interactive (warping.js, export_warping.py) -->
+      <details class="fold text" id="warping">
+        <summary>
+          <h3>How can we compute PSNR, SSIM, and LPIPS on misregistered images?</h3><span class="fold-hint"></span>
+        </summary>
+        <div class="fold-body single">
+          <p>
+            Since Zerene and Helicon pre-align the focal stack with affine transforms, and compose different areas of
+            different frames into their outputs, their outputs are not necessarily aligned with any one view.
+            To use conventional image quality metrics, therefore, we warp every result onto the pseudo-GT before
+            computing metrics.
+            Since this warping can be lossy, we warp <i>every</i> method's result, including our own, onto the pseudo-GT
+            for a fair comparison.
+            Instead of using dense optical flow for the warp, we use a smoother variant (described in full detail in the
+            paper).
+            Below, we illustrate a comparison of the dense and smooth approaches.
+            On the left, we show a focus stacking result with artifacts.
+            On the right, we show this image after warping onto the pseudo-GT, for both dense and smooth optical flow.
+            The dense warp collapses double-edge artifacts to much greater degree than the smooth warp does. Thus, the
+            smooth warp more fairly preserves the quality of the result.
+
+          </p>
+          <div id="warpFig" class="warp-viz"></div>
+        </div>
+      </details>
+
+      <!-- collapsed by default: description on the left, table on the right half (same grid as .table-pair) -->
+      <details class="fold" id="ablations">
+        <summary>
+          <h3>Are the data and modeling choices justified?</h3><span class="fold-hint"></span>
+        </summary>
+        <div class="fold-body">
+          <p>
+            We conduct an ablation on our data and modeling design choices.
+            Our data ablation candidates remove the HDR estimation stage, use an idealized disc PSF instead of a
+            ray-traced PSF, use gaussian blur, skip edge correction, and skip adding imperfections.
+            The model ablation candidates use only a high-resolution model on tiles (without the low-resolution step),
+            and LoRA-finetune a randomly initialized base model to demonstrate that the Wan2.2 base weights are useful.
+            Since these differences are subtle, we conduct a user study on zoomed-in patches of these images, evaluating
+            faithfulness to the pseudo-GT.
+            The table illustrates that models trained with our design choices outperform the ablation candidates.
+          </p>
+          <div>
+            <!-- src/figures/ablation_preference_table/ablation_preference_table.tex -->
+            <div class="table-wrap">
+              <table class="data ablation">
+                <thead>
+                  <tr>
+                    <th>Ablation (faithfulness)</th>
+                    <th>Ours</th>
+                    <th>Ablation</th>
+                    <th><i>N</i></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="group">
+                    <td colspan="4">Synthetic data pipeline</td>
+                  </tr>
+                  <tr>
+                    <td>(a) No HDR estimation</td>
+                    <td><b>64.6%</b></td>
+                    <td>35.4%</td>
+                    <td>96</td>
+                  </tr>
+                  <tr>
+                    <td>(b) Uniform disc PSF</td>
+                    <td><b>54.0%</b></td>
+                    <td>46.0%</td>
+                    <td>100</td>
+                  </tr>
+                  <tr>
+                    <td>(c) Gaussian blur kernel</td>
+                    <td><b>73.4%</b></td>
+                    <td>26.6%</td>
+                    <td>94</td>
+                  </tr>
+                  <tr>
+                    <td>(d) No edge correction</td>
+                    <td><b>69.1%</b></td>
+                    <td>30.9%</td>
+                    <td>97</td>
+                  </tr>
+                  <tr>
+                    <td>(e) No imperfections</td>
+                    <td><b>71.4%</b></td>
+                    <td>28.6%</td>
+                    <td>91</td>
+                  </tr>
+                  <tr class="group">
+                    <td colspan="4">Model</td>
+                  </tr>
+                  <tr>
+                    <td>(i) High-resolution model only</td>
+                    <td><b>80.4%</b></td>
+                    <td>19.6%</td>
+                    <td>97</td>
+                  </tr>
+                  <tr>
+                    <td>(ii) Random initialization</td>
+                    <td><b>90.5%</b></td>
+                    <td>9.5%</td>
+                    <td>95</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- collapsed by default, like the ablations -->
+      <details class="fold" id="variance">
+        <summary>
+          <h3>Does the model hallucinate details?</h3><span class="fold-hint"></span>
+        </summary>
+        <div class="fold-body single">
+          <p>
+            ShakeStack is a generative flow-matching model and therefore samples from a distribution of sharp images.
+            We show here that when run with eight different initial noise patterns, the variance between samples is
+            largely limited to a few pixels' difference in the placement of textures, and not to the scene's contents.
+            On the left we show the standard deviation over the eight samples, and the samples themselves in the middle.
+            These samples indicate that there is limited risk of the model hallucinating details in a scene.
+            Nevertheless, if perfect determinism is desired, one can simply use the deterministic prediction of the
+            model given complete noise.
+          </p>
+          <div id="varianceFig" class="var viz-block input"></div>
+        </div>
+      </details>
+    </section>
+
+    <section id="citation">
+      <h2>Citation</h2>
+      <pre class="bib">@inproceedings{shakestack2026,
+  title     = {ShakeStack: Deep Generative Focus Stacking In The Wild},
+  author    = {Adarsh Iyer and Ishaan Preetam Chandratreya and David Charatan and Vincent Sitzmann},
+  booktitle = {arXiv},
+  year      = {2026}
+}</pre>
+    </section>
+
+    <footer>
+      <p>Images are downscaled from 6000&times;3375 to 3000&times;1688. Baseline results are shown as produced, without
+        registration to ours.</p>
+    </footer>
+  </div>
+
+  <script src="assets/manifest.js"></script>
+  <script src="assets/site.js"></script>
+  <script src="assets/misalignment.js"></script>
+  <script src="assets/plots.js"></script>
+  <script src="assets/method/meta.js"></script>
+  <script src="assets/method.js"></script>
+  <script src="assets/variance/meta.js"></script>
+  <script src="assets/variance.js"></script>
+  <script src="assets/warp/meta.js"></script>
+  <script src="assets/warping.js"></script>
+</body>
+
+</html>
